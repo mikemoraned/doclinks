@@ -56,66 +56,79 @@ impl fmt::Display for BrokenLink {
     }
 }
 
-/// Returns each relative link, in the markdown files under `roots`, whose file or `#heading` is
-/// missing.
-///
-/// A directory whose name starts with `.`, `target` or `node_modules` is skipped, unless it is a
-/// root itself. A heading is matched in the form GitHub gives its anchor.
-///
-/// # Errors
-///
-/// Fails when a root holds no markdown file, or a file cannot be walked to or read.
-pub fn broken_links(roots: &[PathBuf]) -> Result<Vec<BrokenLink>, Error> {
-    let docs = roots
-        .iter()
-        .map(|root| markdown_under(root))
-        .collect::<Result<Vec<_>, _>>()?
-        .concat();
-
-    let headings = docs
-        .iter()
-        .map(|doc| Ok((canonical(doc)?, headings(&read(doc)?))))
-        .collect::<Result<HashMap<_, _>, Error>>()?;
-
-    let mut broken = Vec::new();
-    for from in &docs {
-        for target in local_links(&read(from)?) {
-            broken.extend(check(from, target, &headings)?);
-        }
-    }
-    Ok(broken)
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Docs {
+    files: Vec<PathBuf>,
+    headings: HashMap<PathBuf, Vec<String>>,
 }
 
-fn check(
-    from: &Path,
-    target: String,
-    headings: &HashMap<PathBuf, Vec<String>>,
-) -> Result<Option<BrokenLink>, Error> {
-    let (path, heading) = match target.split_once('#') {
-        Some((path, heading)) => (path, Some(heading)),
-        None => (target.as_str(), None),
-    };
-    let file = match path.is_empty() {
-        true => from.to_path_buf(),
-        false => from.parent().unwrap_or(Path::new(".")).join(path),
-    };
+impl Docs {
+    /// Finds the markdown files under `roots`, and reads the headings each holds.
+    ///
+    /// A directory whose name starts with `.`, `target` or `node_modules` is skipped, unless it is
+    /// a root itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a root holds no markdown file, or a file cannot be walked to or read.
+    pub fn under(roots: &[PathBuf]) -> Result<Self, Error> {
+        let files = roots
+            .iter()
+            .map(|root| markdown_under(root))
+            .collect::<Result<Vec<_>, _>>()?
+            .concat();
+        let headings = files
+            .iter()
+            .map(|file| Ok((canonical(file)?, headings(&read(file)?))))
+            .collect::<Result<HashMap<_, _>, Error>>()?;
+        Ok(Self { files, headings })
+    }
 
-    let wrong = match heading {
-        _ if !file.exists() => Some(Wrong::NoSuchFile),
-        Some(heading) => {
-            let known = match headings.get(&canonical(&file)?) {
-                Some(known) => known.clone(),
-                None => self::headings(&read(&file)?),
-            };
-            (!known.iter().any(|slug| slug == heading)).then_some(Wrong::NoSuchHeading)
-        }
-        None => None,
-    };
-    Ok(wrong.map(|wrong| BrokenLink {
-        from: from.to_path_buf(),
-        target,
-        wrong,
-    }))
+    pub fn files(&self) -> &[PathBuf] {
+        &self.files
+    }
+
+    /// Returns each relative link in `from` whose file or `#heading` is missing.
+    ///
+    /// A heading is matched in the form GitHub gives its anchor.
+    ///
+    /// # Errors
+    ///
+    /// Fails when `from`, or a file it links to a heading of, cannot be read.
+    pub fn broken_links_in(&self, from: &Path) -> Result<Vec<BrokenLink>, Error> {
+        local_links(&read(from)?)
+            .into_iter()
+            .filter_map(|target| self.check(from, target).transpose())
+            .collect()
+    }
+
+    fn check(&self, from: &Path, target: String) -> Result<Option<BrokenLink>, Error> {
+        let (path, heading) = match target.split_once('#') {
+            Some((path, heading)) => (path, Some(heading)),
+            None => (target.as_str(), None),
+        };
+        let file = match path.is_empty() {
+            true => from.to_path_buf(),
+            false => from.parent().unwrap_or(Path::new(".")).join(path),
+        };
+
+        let wrong = match heading {
+            _ if !file.exists() => Some(Wrong::NoSuchFile),
+            Some(heading) => {
+                let known = match self.headings.get(&canonical(&file)?) {
+                    Some(known) => known.clone(),
+                    None => headings(&read(&file)?),
+                };
+                (!known.iter().any(|slug| slug == heading)).then_some(Wrong::NoSuchHeading)
+            }
+            None => None,
+        };
+        Ok(wrong.map(|wrong| BrokenLink {
+            from: from.to_path_buf(),
+            target,
+            wrong,
+        }))
+    }
 }
 
 fn local_links(markdown: &str) -> Vec<String> {

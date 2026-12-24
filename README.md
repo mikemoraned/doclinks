@@ -14,9 +14,16 @@ The binary lands in `~/.cargo/bin`. A project runs it over each directory of doc
 
     doclinks <ROOT>...
 
-doclinks checks every `.md` file under each root. It prints each broken link with the file it sits
-in, and exits non-zero if any link is broken. It also exits non-zero if a root holds no markdown
+doclinks checks every `.md` file under each root, and reports each file as a test of its own. A
+file fails when any of its links is broken, and its failure lists each broken link. doclinks exits
+non-zero if any file fails. It also exits non-zero, before any test, if a root holds no markdown
 file or cannot be read.
+
+Arguments after `--` go to the test harness, which takes the options of Rust's built-in one. A
+filter picks the files whose paths contain it, and `--list` names the files without checking them:
+
+    doclinks docs -- medallion
+    doclinks docs -- --list
 
 ## What it checks
 

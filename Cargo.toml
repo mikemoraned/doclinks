@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
+libtest-mimic = "0.8"
 pulldown-cmark = { version = "0.13", default-features = false }
 thiserror = "2"
 walkdir = "3"
