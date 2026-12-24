@@ -2,11 +2,17 @@
 
 doclinks checks that the relative links between markdown files resolve. Every target file must
 exist, and every `#heading` must name a heading the target has. This README covers what it checks
-and how to run it.
+and how to install and run it.
 
-## Running it
+## Installing it
 
-    cargo run --release -- <ROOT>...
+Install it once per machine:
+
+    cargo install --git https://github.com/mikemoraned/doclinks
+
+The binary lands in `~/.cargo/bin`. A project runs it over each directory of docs:
+
+    doclinks <ROOT>...
 
 doclinks checks every `.md` file under each root. It prints each broken link with the file it sits
 in, and exits non-zero if any link is broken. It also exits non-zero if a root holds no markdown
@@ -26,6 +32,18 @@ A heading is compared in the form GitHub gives its anchor: lowercased, with spac
 hyphens, and with punctuation other than `_` and `-` dropped. A link to a heading must use that
 form.
 
-## Testing
+## Working on it
 
-    cargo nextest run
+    just prerequisites   # cargo-audit, cargo-nextest, cargo-edit, and jq
+    just build           # the release binary
+    just test            # the tests
+    just outdated        # each pinned crate with a newer release
+    just audit           # each crate in Cargo.lock against the RustSec advisory database
+
+If `just audit` flags a crate, run `just audit-update`, and commit the changed `Cargo.lock` on its
+own. That recipe moves each flagged crate to its newest compatible release, then audits again. A
+crate the second audit still flags needs a major version or a dependent's upgrade.
+
+The resolver skips a release less than seven days old, through `global-min-publish-age` in
+`.cargo/config.toml`. `just audit-update` lifts that age for its own update, so a security fix
+lands the day it is published.
