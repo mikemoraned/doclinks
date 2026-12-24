@@ -17,8 +17,12 @@ prerequisites:
 build:
     cargo build --release
 
-test:
+test: test-doc-links
     cargo nextest run
+
+# Check that every link between the docs resolves, with this checkout's build.
+test-doc-links:
+    cargo run --release --quiet -- .
 
 # Report every pinned crate with a newer release.
 outdated:
