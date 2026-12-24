@@ -33,7 +33,8 @@ root checks it.
 
 [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) reads each file, so a link
 inside a code span or a fenced block is not a link, and a `#` inside one is not a heading. A URL
-is left alone. A `#heading` with no path is checked against the file it is written in.
+is left alone, and so is a path starting with `/`, since it names a route from a site's root
+rather than a file. A `#heading` with no path is checked against the file it is written in.
 
 A heading is compared in the form GitHub gives its anchor: lowercased, with spaces turned to
 hyphens, and with punctuation other than `_` and `-` dropped. A link to a heading must use that

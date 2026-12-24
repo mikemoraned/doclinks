@@ -137,7 +137,9 @@ fn local_links(markdown: &str) -> Vec<String> {
             Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
             _ => None,
         })
-        .filter(|target| !target.contains("://") && !target.starts_with("mailto:"))
+        .filter(|target| {
+            !target.contains("://") && !target.starts_with("mailto:") && !target.starts_with('/')
+        })
         .collect()
 }
 
@@ -241,6 +243,11 @@ mod tests {
     #[test]
     fn a_url_is_not_a_link_into_the_docs() {
         assert!(local_links("[rerun](https://rerun.io) and [x](http://a.b/c#d)").is_empty());
+    }
+
+    #[test]
+    fn a_path_from_the_site_root_is_not_a_link_into_the_docs() {
+        assert!(local_links("[saved](/bookmarks) and [x](/2026/timetable/#day)").is_empty());
     }
 
     #[test]
