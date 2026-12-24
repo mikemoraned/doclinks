@@ -1,32 +1,7 @@
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
+use doclinks::test_support::{broken, roots, tree};
 use doclinks::{BrokenLink, Docs, Error, Wrong};
-use tempfile::TempDir;
-
-fn tree(files: &[(&str, &str)]) -> TempDir {
-    let root = tempfile::tempdir().unwrap();
-    for (path, markdown) in files {
-        let file = root.path().join(path);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, markdown).unwrap();
-    }
-    root
-}
-
-fn roots(dirs: &[&Path]) -> Vec<PathBuf> {
-    dirs.iter().map(|dir| dir.to_path_buf()).collect()
-}
-
-fn broken(roots: &[PathBuf]) -> Result<Vec<BrokenLink>, Error> {
-    let docs = Docs::under(roots)?;
-    let per_file = docs
-        .files()
-        .iter()
-        .map(|file| docs.broken_links_in(file))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(per_file.concat())
-}
 
 #[test]
 fn the_files_are_every_markdown_file_under_the_roots_in_order() {

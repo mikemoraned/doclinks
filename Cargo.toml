@@ -7,10 +7,17 @@ edition = "2024"
 clap = { version = "4", features = ["derive"] }
 libtest-mimic = "0.8"
 pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tempfile = { version = "3", optional = true }
 thiserror = "2"
+toml = "1"
 walkdir = "3"
 
+[features]
+test-support = ["dep:tempfile"]
+
 [dev-dependencies]
+doclinks = { path = ".", features = ["test-support"] }
 tempfile = "3"
 
 [lints.clippy]

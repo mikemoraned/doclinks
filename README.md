@@ -40,6 +40,22 @@ A heading is compared in the form GitHub gives its anchor: lowercased, with spac
 hyphens, and with punctuation other than `_` and `-` dropped. A link to a heading must use that
 form.
 
+## Ignoring a link
+
+A root can hold a `doclinks.toml` that names links to ignore. Each entry gives the file, relative
+to the root, the link's target exactly as written, and the reason for ignoring it:
+
+```toml
+[[ignore]]
+file = "notes/quotes.md"
+target = "example.md"
+reason = "quotes a link as an example"
+```
+
+The config applies only to the root it sits in. doclinks reads it before any test, and fails if
+the config holds an unknown key or an entry without a reason. It also fails if an entry names a
+link that is gone or now resolves, so the config cannot outlive the links it covers.
+
 ## Working on it
 
     just prerequisites   # cargo-audit, cargo-nextest, cargo-edit, and jq

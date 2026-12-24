@@ -1,17 +1,9 @@
-use std::fs;
 use std::process::{Command, Output};
 
+use doclinks::test_support::tree;
 use tempfile::TempDir;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_doclinks");
-
-fn tree(files: &[(&str, &str)]) -> TempDir {
-    let root = tempfile::tempdir().unwrap();
-    for (path, markdown) in files {
-        fs::write(root.path().join(path), markdown).unwrap();
-    }
-    root
-}
 
 fn doclinks(root: &TempDir, harness: &[&str]) -> Output {
     Command::new(BINARY)

@@ -1,4 +1,8 @@
-use std::collections::HashMap;
+mod config;
+#[cfg(feature = "test-support")]
+pub mod test_support;
+
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -6,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use walkdir::WalkDir;
+
+use config::Config;
 
 const GENERATED: [&str; 2] = ["target", "node_modules"];
 
@@ -20,6 +26,17 @@ pub enum Error {
     Read { path: PathBuf, source: io::Error },
     #[error("no markdown files under {0}")]
     NoDocs(PathBuf),
+    #[error("parse {path}: {source}")]
+    Config {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    #[error("{config} ignores {target} in {file}, but that link is not broken")]
+    StaleIgnore {
+        config: PathBuf,
+        file: PathBuf,
+        target: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,17 +77,20 @@ impl fmt::Display for BrokenLink {
 pub struct Docs {
     files: Vec<PathBuf>,
     headings: HashMap<PathBuf, Vec<String>>,
+    ignored: HashSet<(PathBuf, String)>,
 }
 
 impl Docs {
-    /// Finds the markdown files under `roots`, and reads the headings each holds.
+    /// Finds the markdown files under `roots`, reads the headings each holds, and the links each
+    /// root's `doclinks.toml` ignores.
     ///
     /// A directory whose name starts with `.`, `target` or `node_modules` is skipped, unless it is
     /// a root itself.
     ///
     /// # Errors
     ///
-    /// Fails when a root holds no markdown file, or a file cannot be walked to or read.
+    /// Fails when a root holds no markdown file, or a file cannot be walked to or read. Fails too
+    /// when a `doclinks.toml` is not valid, or ignores a link that is not broken.
     pub fn under(roots: &[PathBuf]) -> Result<Self, Error> {
         let files = roots
             .iter()
@@ -81,14 +101,35 @@ impl Docs {
             .iter()
             .map(|file| Ok((canonical(file)?, headings(&read(file)?))))
             .collect::<Result<HashMap<_, _>, Error>>()?;
-        Ok(Self { files, headings })
+        let docs = Self {
+            files,
+            headings,
+            ignored: HashSet::new(),
+        };
+
+        let mut ignored = HashSet::new();
+        for root in roots {
+            for ignore in Config::at(root)?.ignore {
+                let file = root.join(&ignore.file);
+                if !docs.is_broken(&file, &ignore.target)? {
+                    return Err(Error::StaleIgnore {
+                        config: root.join(config::FILE_NAME),
+                        file,
+                        target: ignore.target,
+                    });
+                }
+                ignored.insert((file, ignore.target));
+            }
+        }
+        Ok(Self { ignored, ..docs })
     }
 
     pub fn files(&self) -> &[PathBuf] {
         &self.files
     }
 
-    /// Returns each relative link in `from` whose file or `#heading` is missing.
+    /// Returns each relative link in `from` whose file or `#heading` is missing, and which no
+    /// `doclinks.toml` ignores.
     ///
     /// A heading is matched in the form GitHub gives its anchor.
     ///
@@ -98,8 +139,24 @@ impl Docs {
     pub fn broken_links_in(&self, from: &Path) -> Result<Vec<BrokenLink>, Error> {
         local_links(&read(from)?)
             .into_iter()
+            .filter(|target| {
+                !self
+                    .ignored
+                    .contains(&(from.to_path_buf(), target.to_string()))
+            })
             .filter_map(|target| self.check(from, target).transpose())
             .collect()
+    }
+
+    fn is_broken(&self, from: &Path, target: &str) -> Result<bool, Error> {
+        if !self.files.iter().any(|file| file == from) {
+            return Ok(false);
+        }
+        let links = local_links(&read(from)?);
+        match links.iter().any(|link| link == target) {
+            true => Ok(self.check(from, target.to_string())?.is_some()),
+            false => Ok(false),
+        }
     }
 
     fn check(&self, from: &Path, target: String) -> Result<Option<BrokenLink>, Error> {
