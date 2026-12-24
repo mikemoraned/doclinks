@@ -1,16 +1,31 @@
 # doclinks
 
-Checks that the links between this app's docs resolve: every relative target exists, and every
-`#heading` names a heading the target actually has. The crate is one integration test and nothing
-else — no library, no binary, and nothing depends on it — so `just test` and `just test-no-docker`
-run it with everything else.
+doclinks checks that the relative links between markdown files resolve. Every target file must
+exist, and every `#heading` must name a heading the target has. This README covers what it checks
+and how to run it.
 
-Its scope is the app: every `.md` under `apps/lookout`, skipping dotted directories and the
-generated trees (`target`, `node_modules`). The docs above the app — `CLAUDE.md`, the rules — are
-out of its reach, and so unchecked.
+## Running it
 
-`pulldown-cmark` does the reading, so a link inside a code span or a fenced block is not a link, and
-a `#` inside one is not a heading. What is left here is the anchor convention: a heading is compared
-as GitHub slugs it, lowercased with punctuation other than `_` and `-` dropped and spaces turned
-to hyphens, which is the form a link between these docs has to use. A URL is left alone, and a
-`#heading` with no path is checked against the page it is written on.
+    cargo run --release -- <ROOT>...
+
+doclinks checks every `.md` file under each root. It prints each broken link with the file it sits
+in, and exits non-zero if any link is broken. It also exits non-zero if a root holds no markdown
+file or cannot be read.
+
+## What it checks
+
+A walk under a root skips any directory whose name starts with `.`, and the generated trees
+`target` and `node_modules`. A root itself is never skipped, so passing a dotted directory as a
+root checks it.
+
+[pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) reads each file, so a link
+inside a code span or a fenced block is not a link, and a `#` inside one is not a heading. A URL
+is left alone. A `#heading` with no path is checked against the file it is written in.
+
+A heading is compared in the form GitHub gives its anchor: lowercased, with spaces turned to
+hyphens, and with punctuation other than `_` and `-` dropped. A link to a heading must use that
+form.
+
+## Testing
+
+    cargo nextest run
